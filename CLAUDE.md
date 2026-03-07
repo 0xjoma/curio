@@ -75,3 +75,4 @@ with open('<name>_data/book.pkl', 'rb') as f:
 - Remote: `https://github.com/0xjoma/curio.git`
 - Versioning: SemVer. Current version tracked in `pyproject.toml`.
 - Changelog: `CHANGELOG.md` follows Keep a Changelog format.
+- **GitHub releases:** Use `op plugin run -- gh release create v0.X.0 --title "..." --notes "..."` — `gh` is aliased to `op plugin run -- gh`; `op run -- gh` does **not** work. MCP GitHub tools have no `create_release` endpoint.
