@@ -126,8 +126,9 @@ async def ollama_chat(body: ChatRequest):
         "role": "system",
         "content": (
             f"You are a helpful reading assistant. The user is reading \"{book.metadata.title}\" "
-            f"by {', '.join(book.metadata.authors)}. They are on chapter {body.chapter_index + 1} "
-            f"of {len(book.spine)}.\n\nChapter text:\n{chapter_text}"
+            f"by {', '.join(book.metadata.authors)}. They are currently reading the section titled "
+            f"\"{chapter.title}\" (section {body.chapter_index + 1} of {len(book.spine)}).\n\n"
+            f"Current chapter/section text:\n{chapter_text}"
         ),
     }
 
