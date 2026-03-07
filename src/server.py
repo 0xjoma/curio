@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import pickle
@@ -45,7 +46,8 @@ async def library_view(request: Request):
                     "id": item,
                     "title": book.metadata.title,
                     "author": ", ".join(book.metadata.authors),
-                    "chapters": len(book.spine)
+                    "chapters": len(book.spine),
+                    "cover": book.metadata.cover_image,
                 })
 
     return templates.TemplateResponse("library.html", {"request": request, "books": books})
@@ -54,16 +56,17 @@ async def library_view(request: Request):
 async def redirect_to_first_chapter(request: Request, book_id: str):
     return await read_chapter(request=request, book_id=book_id, chapter_index=0)
 
-@app.get("/read/{book_id}/{chapter_index}", response_class=HTMLResponse)
-async def read_chapter(request: Request, book_id: str, chapter_index: int):
+def _get_book_and_chapter(book_id: str, chapter_index: int):
     book = load_book_cached(book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
-
     if chapter_index < 0 or chapter_index >= len(book.spine):
         raise HTTPException(status_code=404, detail="Chapter not found")
+    return book, book.spine[chapter_index]
 
-    current_chapter = book.spine[chapter_index]
+@app.get("/read/{book_id}/{chapter_index}", response_class=HTMLResponse)
+async def read_chapter(request: Request, book_id: str, chapter_index: int):
+    book, current_chapter = _get_book_and_chapter(book_id, chapter_index)
 
     prev_idx = chapter_index - 1 if chapter_index > 0 else None
     next_idx = chapter_index + 1 if chapter_index < len(book.spine) - 1 else None
@@ -84,11 +87,10 @@ async def serve_image(book_id: str, image_name: str):
     safe_image_name = os.path.basename(image_name)
 
     img_path = os.path.join(BASE_DIR, safe_book_id, "images", safe_image_name)
-
-    if not os.path.exists(img_path):
+    try:
+        return FileResponse(img_path)
+    except RuntimeError:
         raise HTTPException(status_code=404, detail="Image not found")
-
-    return FileResponse(img_path)
 
 class ChatMessage(BaseModel):
     role: str
@@ -100,25 +102,22 @@ class ChatRequest(BaseModel):
     book_id: str
     chapter_index: int
 
+def _fetch_ollama_models():
+    req = urllib.request.Request(f"{OLLAMA_BASE}/api/tags")
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        data = json.loads(resp.read())
+    return {"models": [m["name"] for m in data.get("models", [])]}
+
 @app.get("/api/ollama/models")
 async def ollama_models():
     try:
-        req = urllib.request.Request(f"{OLLAMA_BASE}/api/tags")
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            data = json.loads(resp.read())
-        return {"models": [m["name"] for m in data.get("models", [])]}
+        return await asyncio.to_thread(_fetch_ollama_models)
     except Exception as e:
         return {"models": [], "error": str(e)}
 
 @app.post("/api/ollama/chat")
 async def ollama_chat(body: ChatRequest):
-    book = load_book_cached(body.book_id)
-    if not book:
-        raise HTTPException(status_code=404, detail="Book not found")
-    if body.chapter_index < 0 or body.chapter_index >= len(book.spine):
-        raise HTTPException(status_code=404, detail="Chapter not found")
-
-    chapter = book.spine[body.chapter_index]
+    book, chapter = _get_book_and_chapter(body.book_id, body.chapter_index)
     chapter_text = chapter.text
     if len(chapter_text) > 8000:
         chapter_text = chapter_text[:8000] + "\n\n[Text truncated...]"

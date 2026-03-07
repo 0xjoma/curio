@@ -2,13 +2,52 @@ import os
 import pickle
 import shutil
 from dataclasses import dataclass, field
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional
 from datetime import datetime
 from urllib.parse import unquote
 
 import ebooklib
 from ebooklib import epub
 from bs4 import BeautifulSoup, Comment
+
+
+def _sanitize_filename(name: str) -> str:
+    return "".join(c for c in name if c.isalpha() or c.isdigit() or c in '._-').strip()
+
+
+def _detect_cover_image(book, image_map, extracted_covers):
+    # extracted_covers: list of (item_type, safe_fname) found during extraction
+    for item_type, safe_fname in extracted_covers:
+        if item_type == ebooklib.ITEM_COVER:
+            return safe_fname
+    for item_type, safe_fname in extracted_covers:
+        if item_type != ebooklib.ITEM_COVER:
+            return safe_fname
+    # EPUB2: cover via OPF metadata
+    cover_meta = book.get_metadata('OPF', 'cover')
+    if cover_meta:
+        cover_id = (cover_meta[0][1] or {}).get('content', '')
+        cover_item = book.get_item_with_id(cover_id)
+        if cover_item and cover_item.get_name() in image_map:
+            return os.path.basename(image_map[cover_item.get_name()])
+    # Fallback: any image with "cover" in its name
+    for key, val in image_map.items():
+        if 'cover' in key.lower():
+            return os.path.basename(val)
+    return None
+
+
+def _remap_image_src(tag, attrs, image_map):
+    for attr in attrs:
+        src = tag.get(attr, '')
+        if not src:
+            continue
+        src_decoded = unquote(src)
+        filename = os.path.basename(src_decoded)
+        if src_decoded in image_map:
+            tag[attr] = image_map[src_decoded]
+        elif filename in image_map:
+            tag[attr] = image_map[filename]
 
 @dataclass
 class ChapterContent:
@@ -39,6 +78,7 @@ class BookMetadata:
     date: Optional[str] = None
     identifiers: List[str] = field(default_factory=list)
     subjects: List[str] = field(default_factory=list)
+    cover_image: Optional[str] = None  # filename only, e.g. "cover.jpg"
 
 
 @dataclass
@@ -139,18 +179,30 @@ def process_epub(epub_path: str, output_dir: str) -> Book:
 
     print("Extracting images...")
     image_map = {}
+    cover_candidates = []
 
     for item in book.get_items():
-        if item.get_type() == ebooklib.ITEM_IMAGE:
+        item_type = item.get_type()
+        is_image = (item_type in (ebooklib.ITEM_IMAGE, ebooklib.ITEM_COVER)
+                    or (getattr(item, 'media_type', '') or '').startswith('image/'))
+        if is_image:
             item_name = item.get_name()
             original_fname = os.path.basename(item_name)
-            safe_fname = "".join([c for c in original_fname if c.isalpha() or c.isdigit() or c in '._-']).strip()
+            safe_fname = _sanitize_filename(original_fname)
             local_path = os.path.join(images_dir, safe_fname)
             with open(local_path, 'wb') as f:
                 f.write(item.get_content())
             rel_path = f"images/{safe_fname}"
             image_map[item_name] = rel_path
             image_map[original_fname] = rel_path
+            if item_type == ebooklib.ITEM_COVER:
+                cover_candidates.append((item_type, safe_fname))
+            else:
+                props = getattr(item, 'properties', []) or []
+                if 'cover-image' in props:
+                    cover_candidates.append((item_type, safe_fname))
+
+    metadata.cover_image = _detect_cover_image(book, image_map, cover_candidates)
 
     print("Parsing Table of Contents...")
     toc_structure = parse_toc_recursive(book.toc)
@@ -172,21 +224,15 @@ def process_epub(epub_path: str, output_dir: str) -> Book:
             raw_content = item.get_content().decode('utf-8', errors='ignore')
             soup = BeautifulSoup(raw_content, 'html.parser')
 
-            for img in soup.find_all('img'):
-                src = img.get('src', '')
-                if not src: continue
-                src_decoded = unquote(src)
-                filename = os.path.basename(src_decoded)
-                if src_decoded in image_map:
-                    img['src'] = image_map[src_decoded]
-                elif filename in image_map:
-                    img['src'] = image_map[filename]
+            for tag in soup.find_all(['img', 'image']):
+                attrs = ('xlink:href', 'href') if tag.name == 'image' else ('src',)
+                _remap_image_src(tag, attrs, image_map)
 
             soup = clean_html_content(soup)
 
             body = soup.find('body')
             if body:
-                final_html = "".join([str(x) for x in body.contents])
+                final_html = "".join(str(x) for x in body.contents)
             else:
                 final_html = str(soup)
 

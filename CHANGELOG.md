@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-03-07
+
+### Added
+- Cover image detection and extraction in `curio.py`: supports `ITEM_COVER` type, EPUB3 `cover-image` property, EPUB2 OPF metadata, and name-based fallback
+- `cover_image` field on `BookMetadata` dataclass (filename only, e.g. `"cover.jpg"`)
+- Cover image display in the library view (`ui/library.html`) with `.book-cover` styling
+- SVG `<image>` tag support during HTML processing — remaps both `xlink:href` and `href` attributes to local image paths
+- `asyncio.to_thread` for Ollama model fetching in `server.py` to keep the event loop non-blocking
+
+### Changed
+- Refactored image extraction in `curio.py` to also capture items with `media_type` starting with `image/` (broader EPUB compatibility)
+- Extracted `_sanitize_filename()`, `_detect_cover_image()`, and `_remap_image_src()` helpers from inline logic in `curio.py`
+- Extracted `_get_book_and_chapter()` and `_fetch_ollama_models()` helpers in `server.py` to eliminate duplicated validation logic
+- Image serving in `server.py` switched from `os.path.exists` guard to `try/except RuntimeError` pattern
+- Cover metadata now passed to library template via `book.metadata.cover_image`
+- Updated `CLAUDE.md` with pickle loading guide and `Book` dataclass attribute reference
+
 ## [0.1.2] - 2026-03-07
 
 ### Changed
@@ -31,7 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Integrated Ollama chat panel in reader view
 - `uv`-based project setup targeting Python 3.10+
 
-[Unreleased]: https://github.com/0xjoma/curio/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/0xjoma/curio/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/0xjoma/curio/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/0xjoma/curio/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/0xjoma/curio/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/0xjoma/curio/releases/tag/v0.1.0

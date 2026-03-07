@@ -14,6 +14,7 @@
         .book-meta { color: #666; font-size: 0.9em; margin-bottom: 15px; }
         .btn { display: inline-block; background: #3498db; color: white; text-decoration: none; padding: 8px 15px; border-radius: 4px; font-size: 0.9em; }
         .btn:hover { background: #2980b9; }
+        .book-cover { width: 100%; border-radius: 4px; margin-bottom: 10px; object-fit: cover; max-height: 200px; }
     </style>
 </head>
 <body>
@@ -27,6 +28,9 @@
         <div class="book-grid">
             {% for book in books %}
             <div class="book-card">
+                {% if book.cover %}
+                <img src="/read/{{ book.id }}/images/{{ book.cover }}" alt="Cover" class="book-cover">
+                {% endif %}
                 <div class="book-title">{{ book.title }}</div>
                 <div class="book-meta">
                     {{ book.author }}<br>

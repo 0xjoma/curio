@@ -43,6 +43,32 @@ Two-file architecture with no tests:
 - Images are served through a dedicated route that resolves relative `src="images/..."` paths from chapter HTML
 - The `.gitignore` excludes `*_data/` directories and `*.epub` files — book data is local-only
 
+### Loading pickled Book objects
+
+The `book.pkl` files use Python's pickle format. Because `curio.py` runs as `__main__`, the dataclasses are stored under that module. To load a pickle outside of `curio.py`, you must patch `sys.modules['__main__']` with the classes:
+
+```python
+import sys, pickle
+sys.path.insert(0, 'src')
+import curio
+sys.modules['__main__'].Book = curio.Book
+sys.modules['__main__'].BookMetadata = curio.BookMetadata
+sys.modules['__main__'].ChapterContent = curio.ChapterContent
+sys.modules['__main__'].TOCEntry = curio.TOCEntry
+with open('<name>_data/book.pkl', 'rb') as f:
+    book = pickle.load(f)
+```
+
+### Book dataclass attributes
+
+- `book.metadata` — `BookMetadata` (title, authors, cover_image, etc.)
+- `book.spine` — `list[ChapterContent]` (ordered chapters, each has `.id`, `.href`, `.title`, `.content`, `.text`)
+- `book.toc` — `list[TOCEntry]` (table of contents)
+- `book.images` — `dict` (image map)
+- `book.source_file` — `str`
+- `book.processed_at` — `str`
+- `book.version` — `str`
+
 ## Git / Versioning
 
 - Main branch: `main`
