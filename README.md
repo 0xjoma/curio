@@ -12,10 +12,10 @@ Requires [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com/) (for
 
 ```bash
 # Parse an EPUB (creates <book>_data/ in the current directory)
-uv run curio.py <file.epub>
+uv run src/curio.py <file.epub>
 
 # Start the reader at http://127.0.0.1:8123
-uv run server.py
+uv run src/server.py
 ```
 
 Add books by parsing more EPUBs. Remove them by deleting the `<book>_data/` folder.

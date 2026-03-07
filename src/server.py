@@ -13,23 +13,22 @@ from pydantic import BaseModel
 
 from curio import Book, BookMetadata, ChapterContent, TOCEntry
 
-app = FastAPI()
-app.mount("/static", StaticFiles(directory="static"), name="static")
-OLLAMA_BASE = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-templates = Jinja2Templates(directory="ui")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-BOOKS_DIR = "."
+app = FastAPI()
+app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
+OLLAMA_BASE = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "ui"))
 
 @lru_cache(maxsize=10)
 def load_book_cached(folder_name: str) -> Optional[Book]:
-    file_path = os.path.join(BOOKS_DIR, folder_name, "book.pkl")
-    if not os.path.exists(file_path):
-        return None
-
+    file_path = os.path.join(BASE_DIR, folder_name, "book.pkl")
     try:
         with open(file_path, "rb") as f:
             book = pickle.load(f)
         return book
+    except FileNotFoundError:
+        return None
     except Exception as e:
         print(f"Error loading book {folder_name}: {e}")
         return None
@@ -38,17 +37,16 @@ def load_book_cached(folder_name: str) -> Optional[Book]:
 async def library_view(request: Request):
     books = []
 
-    if os.path.exists(BOOKS_DIR):
-        for item in os.listdir(BOOKS_DIR):
-            if item.endswith("_data") and os.path.isdir(item):
-                book = load_book_cached(item)
-                if book:
-                    books.append({
-                        "id": item,
-                        "title": book.metadata.title,
-                        "author": ", ".join(book.metadata.authors),
-                        "chapters": len(book.spine)
-                    })
+    for item in os.listdir(BASE_DIR):
+        if item.endswith("_data") and os.path.isdir(os.path.join(BASE_DIR, item)):
+            book = load_book_cached(item)
+            if book:
+                books.append({
+                    "id": item,
+                    "title": book.metadata.title,
+                    "author": ", ".join(book.metadata.authors),
+                    "chapters": len(book.spine)
+                })
 
     return templates.TemplateResponse("library.html", {"request": request, "books": books})
 
@@ -85,7 +83,7 @@ async def serve_image(book_id: str, image_name: str):
     safe_book_id = os.path.basename(book_id)
     safe_image_name = os.path.basename(image_name)
 
-    img_path = os.path.join(BOOKS_DIR, safe_book_id, "images", safe_image_name)
+    img_path = os.path.join(BASE_DIR, safe_book_id, "images", safe_image_name)
 
     if not os.path.exists(img_path):
         raise HTTPException(status_code=404, detail="Image not found")

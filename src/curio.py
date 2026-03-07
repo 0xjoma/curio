@@ -83,23 +83,14 @@ def parse_toc_recursive(toc_list, depth=0) -> List[TOCEntry]:
                 children=parse_toc_recursive(children, depth + 1)
             )
             result.append(entry)
-        elif isinstance(item, epub.Link):
-            entry = TOCEntry(
+        elif isinstance(item, (epub.Link, epub.Section)):
+            # Note: ebooklib sometimes returns direct Section objects without children
+            result.append(TOCEntry(
                 title=item.title,
                 href=item.href,
                 file_href=item.href.split('#')[0],
                 anchor=item.href.split('#')[1] if '#' in item.href else ""
-            )
-            result.append(entry)
-        # Note: ebooklib sometimes returns direct Section objects without children
-        elif isinstance(item, epub.Section):
-             entry = TOCEntry(
-                title=item.title,
-                href=item.href,
-                file_href=item.href.split('#')[0],
-                anchor=item.href.split('#')[1] if '#' in item.href else ""
-            )
-             result.append(entry)
+            ))
 
     return result
 
@@ -109,7 +100,7 @@ def get_fallback_toc(book_obj) -> List[TOCEntry]:
     for item in book_obj.get_items():
         if item.get_type() == ebooklib.ITEM_DOCUMENT:
             name = item.get_name()
-            title = item.get_name().replace('.html', '').replace('.xhtml', '').replace('_', ' ').title()
+            title = name.replace('.html', '').replace('.xhtml', '').replace('_', ' ').title()
             toc.append(TOCEntry(title=title, href=name, file_href=name, anchor=""))
     return toc
 
@@ -151,13 +142,14 @@ def process_epub(epub_path: str, output_dir: str) -> Book:
 
     for item in book.get_items():
         if item.get_type() == ebooklib.ITEM_IMAGE:
-            original_fname = os.path.basename(item.get_name())
+            item_name = item.get_name()
+            original_fname = os.path.basename(item_name)
             safe_fname = "".join([c for c in original_fname if c.isalpha() or c.isdigit() or c in '._-']).strip()
             local_path = os.path.join(images_dir, safe_fname)
             with open(local_path, 'wb') as f:
                 f.write(item.get_content())
             rel_path = f"images/{safe_fname}"
-            image_map[item.get_name()] = rel_path
+            image_map[item_name] = rel_path
             image_map[original_fname] = rel_path
 
     print("Parsing Table of Contents...")
