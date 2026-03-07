@@ -18,15 +18,10 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 OLLAMA_BASE = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 templates = Jinja2Templates(directory="ui")
 
-# Where are the book folders located?
 BOOKS_DIR = "."
 
 @lru_cache(maxsize=10)
 def load_book_cached(folder_name: str) -> Optional[Book]:
-    """
-    Loads the book from the pickle file.
-    Cached so we don't re-read the disk on every click.
-    """
     file_path = os.path.join(BOOKS_DIR, folder_name, "book.pkl")
     if not os.path.exists(file_path):
         return None
@@ -41,14 +36,11 @@ def load_book_cached(folder_name: str) -> Optional[Book]:
 
 @app.get("/", response_class=HTMLResponse)
 async def library_view(request: Request):
-    """Lists all available processed books."""
     books = []
 
-    # Scan directory for folders ending in '_data' that have a book.pkl
     if os.path.exists(BOOKS_DIR):
         for item in os.listdir(BOOKS_DIR):
             if item.endswith("_data") and os.path.isdir(item):
-                # Try to load it to get the title
                 book = load_book_cached(item)
                 if book:
                     books.append({
@@ -62,12 +54,10 @@ async def library_view(request: Request):
 
 @app.get("/read/{book_id}", response_class=HTMLResponse)
 async def redirect_to_first_chapter(request: Request, book_id: str):
-    """Helper to just go to chapter 0."""
     return await read_chapter(request=request, book_id=book_id, chapter_index=0)
 
 @app.get("/read/{book_id}/{chapter_index}", response_class=HTMLResponse)
 async def read_chapter(request: Request, book_id: str, chapter_index: int):
-    """The main reader interface."""
     book = load_book_cached(book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
@@ -77,7 +67,6 @@ async def read_chapter(request: Request, book_id: str, chapter_index: int):
 
     current_chapter = book.spine[chapter_index]
 
-    # Calculate Prev/Next links
     prev_idx = chapter_index - 1 if chapter_index > 0 else None
     next_idx = chapter_index + 1 if chapter_index < len(book.spine) - 1 else None
 
@@ -93,12 +82,6 @@ async def read_chapter(request: Request, book_id: str, chapter_index: int):
 
 @app.get("/read/{book_id}/images/{image_name}")
 async def serve_image(book_id: str, image_name: str):
-    """
-    Serves images specifically for a book.
-    The HTML contains <img src="images/pic.jpg">.
-    The browser resolves this to /read/{book_id}/images/pic.jpg.
-    """
-    # Security check: ensure book_id is clean
     safe_book_id = os.path.basename(book_id)
     safe_image_name = os.path.basename(image_name)
 

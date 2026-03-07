@@ -1,7 +1,3 @@
-"""
-Parses an EPUB file into a structured object that can be used to serve the book via a web interface.
-"""
-
 import os
 import pickle
 import shutil
@@ -14,35 +10,27 @@ import ebooklib
 from ebooklib import epub
 from bs4 import BeautifulSoup, Comment
 
-# --- Data structures ---
-
 @dataclass
 class ChapterContent:
-    """
-    Represents a physical file in the EPUB (Spine Item).
-    A single file might contain multiple logical chapters (TOC entries).
-    """
-    id: str           # Internal ID (e.g., 'item_1')
-    href: str         # Filename (e.g., 'part01.html')
-    title: str        # Best guess title from file
-    content: str      # Cleaned HTML with rewritten image paths
-    text: str         # Plain text for search/LLM context
-    order: int        # Linear reading order
+    id: str
+    href: str
+    title: str
+    content: str
+    text: str
+    order: int
 
 
 @dataclass
 class TOCEntry:
-    """Represents a logical entry in the navigation sidebar."""
     title: str
-    href: str         # original href (e.g., 'part01.html#chapter1')
-    file_href: str    # just the filename (e.g., 'part01.html')
-    anchor: str       # just the anchor (e.g., 'chapter1'), empty if none
+    href: str
+    file_href: str
+    anchor: str
     children: List['TOCEntry'] = field(default_factory=list)
 
 
 @dataclass
 class BookMetadata:
-    """Metadata"""
     title: str
     language: str
     authors: List[str] = field(default_factory=list)
@@ -55,31 +43,22 @@ class BookMetadata:
 
 @dataclass
 class Book:
-    """The Master Object to be pickled."""
     metadata: BookMetadata
-    spine: List[ChapterContent]  # The actual content (linear files)
-    toc: List[TOCEntry]          # The navigation tree
-    images: Dict[str, str]       # Map: original_path -> local_path
-
-    # Meta info
+    spine: List[ChapterContent]
+    toc: List[TOCEntry]
+    images: Dict[str, str]
     source_file: str
     processed_at: str
     version: str = "3.0"
 
 
-# --- Utilities ---
-
 def clean_html_content(soup: BeautifulSoup) -> BeautifulSoup:
-
-    # Remove dangerous/useless tags
     for tag in soup(['script', 'style', 'iframe', 'video', 'nav', 'form', 'button']):
         tag.decompose()
 
-    # Remove HTML comments
     for comment in soup.find_all(string=lambda text: isinstance(text, Comment)):
         comment.extract()
 
-    # Remove input tags
     for tag in soup.find_all('input'):
         tag.decompose()
 
@@ -87,20 +66,13 @@ def clean_html_content(soup: BeautifulSoup) -> BeautifulSoup:
 
 
 def extract_plain_text(soup: BeautifulSoup) -> str:
-    """Extract clean text for LLM/Search usage."""
-    text = soup.get_text(separator=' ')
-    # Collapse whitespace
-    return ' '.join(text.split())
+    return ' '.join(soup.get_text(separator=' ').split())
 
 
 def parse_toc_recursive(toc_list, depth=0) -> List[TOCEntry]:
-    """
-    Recursively parses the TOC structure from ebooklib.
-    """
     result = []
 
     for item in toc_list:
-        # ebooklib TOC items are either `Link` objects or tuples (Section, [Children])
         if isinstance(item, tuple):
             section, children = item
             entry = TOCEntry(
@@ -133,23 +105,16 @@ def parse_toc_recursive(toc_list, depth=0) -> List[TOCEntry]:
 
 
 def get_fallback_toc(book_obj) -> List[TOCEntry]:
-    """
-    If TOC is missing, build a flat one from the Spine.
-    """
     toc = []
     for item in book_obj.get_items():
         if item.get_type() == ebooklib.ITEM_DOCUMENT:
             name = item.get_name()
-            # Try to guess a title from the content or ID
             title = item.get_name().replace('.html', '').replace('.xhtml', '').replace('_', ' ').title()
             toc.append(TOCEntry(title=title, href=name, file_href=name, anchor=""))
     return toc
 
 
 def extract_metadata_robust(book_obj) -> BookMetadata:
-    """
-    Extracts metadata handling both single and list values.
-    """
     def get_list(key):
         data = book_obj.get_metadata('DC', key)
         return [x[0] for x in data] if data else []
@@ -170,57 +135,40 @@ def extract_metadata_robust(book_obj) -> BookMetadata:
     )
 
 
-# --- Main Conversion Logic ---
-
 def process_epub(epub_path: str, output_dir: str) -> Book:
-
-    # 1. Load Book
     print(f"Loading {epub_path}...")
     book = epub.read_epub(epub_path)
 
-    # 2. Extract Metadata
     metadata = extract_metadata_robust(book)
 
-    # 3. Prepare Output Directories
     if os.path.exists(output_dir):
         shutil.rmtree(output_dir)
     images_dir = os.path.join(output_dir, 'images')
     os.makedirs(images_dir, exist_ok=True)
 
-    # 4. Extract Images & Build Map
     print("Extracting images...")
-    image_map = {} # Key: internal_path, Value: local_relative_path
+    image_map = {}
 
     for item in book.get_items():
         if item.get_type() == ebooklib.ITEM_IMAGE:
-            # Normalize filename
             original_fname = os.path.basename(item.get_name())
-            # Sanitize filename for OS
             safe_fname = "".join([c for c in original_fname if c.isalpha() or c.isdigit() or c in '._-']).strip()
-
-            # Save to disk
             local_path = os.path.join(images_dir, safe_fname)
             with open(local_path, 'wb') as f:
                 f.write(item.get_content())
-
-            # Map keys: We try both the full internal path and just the basename
-            # to be robust against messy HTML src attributes
             rel_path = f"images/{safe_fname}"
             image_map[item.get_name()] = rel_path
             image_map[original_fname] = rel_path
 
-    # 5. Process TOC
     print("Parsing Table of Contents...")
     toc_structure = parse_toc_recursive(book.toc)
     if not toc_structure:
         print("Warning: Empty TOC, building fallback from Spine...")
         toc_structure = get_fallback_toc(book)
 
-    # 6. Process Content (Spine-based to preserve HTML validity)
     print("Processing chapters...")
     spine_chapters = []
 
-    # We iterate over the spine (linear reading order)
     for i, spine_item in enumerate(book.spine):
         item_id, linear = spine_item
         item = book.get_item_with_id(item_id)
@@ -229,48 +177,37 @@ def process_epub(epub_path: str, output_dir: str) -> Book:
             continue
 
         if item.get_type() == ebooklib.ITEM_DOCUMENT:
-            # Raw content
             raw_content = item.get_content().decode('utf-8', errors='ignore')
             soup = BeautifulSoup(raw_content, 'html.parser')
 
-            # A. Fix Images
             for img in soup.find_all('img'):
                 src = img.get('src', '')
                 if not src: continue
-
-                # Decode URL (part01/image%201.jpg -> part01/image 1.jpg)
                 src_decoded = unquote(src)
                 filename = os.path.basename(src_decoded)
-
-                # Try to find in map
                 if src_decoded in image_map:
                     img['src'] = image_map[src_decoded]
                 elif filename in image_map:
                     img['src'] = image_map[filename]
 
-            # B. Clean HTML
             soup = clean_html_content(soup)
 
-            # C. Extract Body Content only
             body = soup.find('body')
             if body:
-                # Extract inner HTML of body
                 final_html = "".join([str(x) for x in body.contents])
             else:
                 final_html = str(soup)
 
-            # D. Create Object
             chapter = ChapterContent(
                 id=item_id,
-                href=item.get_name(), # Important: This links TOC to Content
-                title=f"Section {i+1}", # Fallback, real titles come from TOC
+                href=item.get_name(),
+                title=f"Section {i+1}",
                 content=final_html,
                 text=extract_plain_text(soup),
                 order=i
             )
             spine_chapters.append(chapter)
 
-    # 7. Final Assembly
     final_book = Book(
         metadata=metadata,
         spine=spine_chapters,
@@ -289,8 +226,6 @@ def save_to_pickle(book: Book, output_dir: str):
         pickle.dump(book, f)
     print(f"Saved structured data to {p_path}")
 
-
-# --- CLI ---
 
 if __name__ == "__main__":
 
