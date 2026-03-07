@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-03-07
+
+### Changed
+- Moved `curio.py` and `server.py` from the project root into a `src/` subdirectory
+- Updated `CLAUDE.md` and `README.md` to reflect new `src/` paths for all commands and architecture references
+
 ## [0.1.1] - 2026-03-06
 
 ### Changed
@@ -25,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Integrated Ollama chat panel in reader view
 - `uv`-based project setup targeting Python 3.10+
 
-[Unreleased]: https://github.com/0xjoma/curio/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/0xjoma/curio/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/0xjoma/curio/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/0xjoma/curio/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/0xjoma/curio/releases/tag/v0.1.0
