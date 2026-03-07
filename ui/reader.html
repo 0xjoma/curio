@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ book.metadata.title }}</title>
+    <script src="/static/marked.min.js"></script>
+    <style>
+        /* Layout */
+        body { margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; font-family: "Georgia", serif; background: #fff; }
+
+        /* Sidebar */
+        #sidebar { width: 300px; background: #f8f9fa; border-right: 1px solid #e9ecef; overflow-y: auto; padding: 20px; flex-shrink: 0; }
+        .nav-header { font-family: -apple-system, sans-serif; font-weight: bold; color: #495057; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #dee2e6; }
+        .nav-home { display: block; margin-bottom: 20px; color: #3498db; text-decoration: none; font-family: -apple-system, sans-serif; font-size: 0.9em; }
+
+        /* TOC Tree */
+        ul.toc-list { list-style: none; padding-left: 0; margin: 0; }
+        ul.toc-list ul { padding-left: 20px; }
+        li.toc-item { margin-bottom: 8px; }
+        a.toc-link { text-decoration: none; color: #495057; font-size: 0.95em; display: block; padding: 4px 0; line-height: 1.4; }
+        a.toc-link:hover { color: #000; text-decoration: underline; }
+        a.toc-link.active { color: #d63384; font-weight: bold; }
+
+        /* Main Content */
+        #main { flex: 1; overflow-y: auto; position: relative; scroll-behavior: smooth; min-width: 0; transition: margin-right 0.3s ease; }
+        #main.chat-open { margin-right: 400px; }
+        .content-container { max-width: 700px; margin: 0 auto; padding: 60px 40px; line-height: 1.8; font-size: 1.15em; color: #212529; }
+
+        /* Content Styling */
+        .book-content img { max-width: 100%; height: auto; display: block; margin: 20px auto; }
+        .book-content h1, .book-content h2, .book-content h3 { font-family: -apple-system, sans-serif; margin-top: 1.5em; color: #333; }
+        .book-content p { margin-bottom: 1.5em; text-align: justify; }
+
+        /* Navigation Footer */
+        .chapter-nav { display: flex; justify-content: space-between; margin-top: 60px; padding-top: 20px; border-top: 1px solid #eee; font-family: -apple-system, sans-serif; }
+        .nav-btn { text-decoration: none; color: #3498db; font-weight: bold; padding: 10px 20px; border: 1px solid #3498db; border-radius: 4px; transition: all 0.2s; }
+        .nav-btn:hover { background: #3498db; color: white; }
+        .nav-btn.disabled { opacity: 0.5; pointer-events: none; border-color: #ccc; color: #ccc; }
+
+        /* Chat Toggle Button */
+        .chat-toggle {
+            position: fixed; bottom: 24px; right: 24px; z-index: 50;
+            width: 48px; height: 48px; border-radius: 50%;
+            background: #7c3aed; color: #fff; border: none;
+            cursor: pointer; font-size: 20px;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            transition: background 0.2s, transform 0.2s;
+        }
+        .chat-toggle:hover { background: #6d28d9; transform: scale(1.05); }
+
+        /* Chat Panel */
+        #chatPanel {
+            position: fixed; top: 0; right: 0; width: 400px; height: 100vh;
+            background: #fff; border-left: 1px solid #e5e7eb;
+            box-shadow: -4px 0 12px rgba(0,0,0,0.05);
+            display: flex; flex-direction: column;
+            transform: translateX(100%); transition: transform 0.3s ease;
+            z-index: 40; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+        #chatPanel.open { transform: translateX(0); }
+
+        .chat-header {
+            display: flex; align-items: center; gap: 10px;
+            padding: 14px 16px; border-bottom: 1px solid #e5e7eb;
+            flex-shrink: 0;
+        }
+        .chat-header select {
+            flex: 1; padding: 6px 10px; border: 1px solid #d1d5db;
+            border-radius: 6px; font-size: 0.85em; background: #fff;
+            outline: none;
+        }
+        .chat-header select:focus { border-color: #7c3aed; box-shadow: 0 0 0 2px rgba(124,58,237,0.15); }
+        .chat-header .chat-close {
+            background: none; border: none; font-size: 1.3em;
+            cursor: pointer; color: #6b7280; padding: 0 4px;
+        }
+        .chat-header .chat-close:hover { color: #111; }
+
+        /* Messages */
+        .chat-messages {
+            flex: 1; overflow-y: auto; padding: 16px;
+            display: flex; flex-direction: column; gap: 12px;
+        }
+        .chat-msg {
+            max-width: 85%; padding: 10px 14px; border-radius: 12px;
+            font-size: 0.9em; line-height: 1.5;
+            word-wrap: break-word;
+        }
+        .chat-msg.assistant p { margin: 0 0 0.6em; }
+        .chat-msg.assistant p:last-child { margin-bottom: 0; }
+        .chat-msg.assistant ul, .chat-msg.assistant ol { margin: 0.4em 0 0.6em 1.2em; padding: 0; }
+        .chat-msg.assistant li { margin-bottom: 0.2em; }
+        .chat-msg.assistant h1, .chat-msg.assistant h2, .chat-msg.assistant h3,
+        .chat-msg.assistant h4, .chat-msg.assistant h5, .chat-msg.assistant h6 {
+            margin: 0.6em 0 0.3em; font-family: -apple-system, sans-serif;
+        }
+        .chat-msg.assistant code {
+            background: #e5e7eb; border-radius: 3px;
+            padding: 1px 4px; font-size: 0.85em; font-family: monospace;
+        }
+        .chat-msg.assistant pre {
+            background: #e5e7eb; border-radius: 6px;
+            padding: 10px 12px; overflow-x: auto; margin: 0.4em 0;
+        }
+        .chat-msg.assistant pre code { background: none; padding: 0; }
+        .chat-msg.assistant blockquote {
+            border-left: 3px solid #9ca3af; margin: 0.4em 0;
+            padding-left: 10px; color: #6b7280;
+        }
+        .chat-msg.user {
+            align-self: flex-end; background: #7c3aed; color: #fff;
+            border-bottom-right-radius: 4px;
+        }
+        .chat-msg.assistant {
+            align-self: flex-start; background: #f3f4f6; color: #1f2937;
+            border-bottom-left-radius: 4px;
+        }
+        .chat-msg.status-msg {
+            align-self: center; background: none; color: #9ca3af;
+            font-size: 0.8em; font-style: italic; padding: 4px;
+        }
+
+        /* Input Area */
+        .chat-input-area {
+            padding: 12px 16px; border-top: 1px solid #e5e7eb;
+            display: flex; gap: 8px; align-items: flex-end; flex-shrink: 0;
+        }
+        .chat-input-area textarea {
+            flex: 1; padding: 10px 12px; border: 1px solid #d1d5db;
+            border-radius: 8px; font-size: 0.9em; font-family: inherit;
+            resize: none; min-height: 20px; max-height: 120px;
+            outline: none; line-height: 1.4;
+        }
+        .chat-input-area textarea:focus { border-color: #7c3aed; box-shadow: 0 0 0 2px rgba(124,58,237,0.15); }
+        .chat-input-area button {
+            padding: 10px 16px; background: #7c3aed; color: #fff;
+            border: none; border-radius: 8px; cursor: pointer;
+            font-size: 0.85em; font-weight: 600; white-space: nowrap;
+            transition: background 0.2s;
+        }
+        .chat-input-area button:hover:not(:disabled) { background: #6d28d9; }
+        .chat-input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <!-- SIDEBAR -->
+    <div id="sidebar">
+        <a href="/" class="nav-home">&larr; Back to Library</a>
+        <div class="nav-header">{{ book.metadata.title }}</div>
+
+        {% macro render_toc(items) %}
+            <ul class="toc-list">
+            {% for item in items %}
+                <li class="toc-item">
+                    {% set is_active = current_chapter.href == item.file_href %}
+                    <a href="#" onclick="findAndGo('{{ item.file_href }}')"
+                       class="toc-link {% if is_active %}active{% endif %}">
+                        {{ item.title }}
+                    </a>
+                    {% if item.children %}
+                        {{ render_toc(item.children) }}
+                    {% endif %}
+                </li>
+            {% endfor %}
+            </ul>
+        {% endmacro %}
+
+        {{ render_toc(book.toc) }}
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div id="main">
+        <div class="content-container">
+            <div class="book-content">
+                {{ current_chapter.content | safe }}
+            </div>
+
+            <div class="chapter-nav">
+                {% if prev_idx is not none %}
+                    <a href="/read/{{ book_id }}/{{ prev_idx }}" class="nav-btn">&larr; Previous</a>
+                {% else %}
+                    <span class="nav-btn disabled">&larr; Previous</span>
+                {% endif %}
+
+                <span style="color: #999; padding: 10px;">
+                    Section {{ chapter_index + 1 }} of {{ book.spine|length }}
+                </span>
+
+                {% if next_idx is not none %}
+                    <a href="/read/{{ book_id }}/{{ next_idx }}" class="nav-btn">Next &rarr;</a>
+                {% else %}
+                    <span class="nav-btn disabled">Next &rarr;</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- CHAT TOGGLE -->
+    <button class="chat-toggle" id="chatToggle" onclick="toggleChat()" title="Open chat">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+    </button>
+
+    <!-- CHAT PANEL -->
+    <div id="chatPanel">
+        <div class="chat-header">
+            <select id="modelSelect"><option value="">Loading models...</option></select>
+            <button class="chat-close" onclick="toggleChat()" title="Close chat">&times;</button>
+        </div>
+        <div class="chat-messages" id="chatMessages"></div>
+        <div class="chat-input-area">
+            <textarea id="chatInput" rows="1" placeholder="Ask about this chapter..." onkeydown="handleKey(event)"></textarea>
+            <button id="chatSend" onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+
+    <script>
+        const BOOK_ID = "{{ book_id }}";
+        const CHAPTER_INDEX = {{ chapter_index }};
+        let chatMessages = [];
+        let streaming = false;
+
+        // Model loading
+        async function loadModels() {
+            const sel = document.getElementById('modelSelect');
+            try {
+                const resp = await fetch('/api/ollama/models');
+                const data = await resp.json();
+                if (data.error || data.models.length === 0) {
+                    sel.innerHTML = '<option value="">No models available</option>';
+                    return;
+                }
+                const models = data.models.filter(m => m === 'gemma3:4b');
+                if (models.length === 0) { sel.innerHTML = '<option value="">gemma3:4b not found</option>'; return; }
+                sel.innerHTML = models.map(m => `<option value="${m}">${m}</option>`).join('');
+                localStorage.setItem('curio_model', sel.value);
+            } catch {
+                sel.innerHTML = '<option value="">No models available</option>';
+            }
+        }
+
+        // Chat panel toggle
+        function toggleChat() {
+            const panel = document.getElementById('chatPanel');
+            const main = document.getElementById('main');
+            const isOpen = panel.classList.toggle('open');
+            if (isOpen) {
+                main.classList.add('chat-open');
+                document.getElementById('chatInput').focus();
+            } else {
+                main.classList.remove('chat-open');
+            }
+        }
+
+        // Render a message bubble
+        function addMessageBubble(role, content) {
+            const container = document.getElementById('chatMessages');
+            const div = document.createElement('div');
+            div.className = 'chat-msg ' + role;
+            if (role === 'assistant') {
+                div.innerHTML = content ? marked.parse(content) : '';
+            } else {
+                div.textContent = content;
+            }
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+            return div;
+        }
+
+        // Auto-resize textarea
+        const chatInput = document.getElementById('chatInput');
+        chatInput.addEventListener('input', () => {
+            chatInput.style.height = 'auto';
+            chatInput.style.height = Math.min(chatInput.scrollHeight, 120) + 'px';
+        });
+
+        function handleKey(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            if (!text || streaming) return;
+
+            const model = document.getElementById('modelSelect').value;
+            if (!model) return;
+
+            // Add user message
+            chatMessages.push({ role: 'user', content: text });
+            addMessageBubble('user', text);
+            input.value = '';
+            input.style.height = 'auto';
+
+            streaming = true;
+            document.getElementById('chatSend').disabled = true;
+
+            // Create assistant bubble
+            const bubble = addMessageBubble('assistant', '');
+            let assistantText = '';
+
+            try {
+                const resp = await fetch('/api/ollama/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model,
+                        messages: chatMessages,
+                        book_id: BOOK_ID,
+                        chapter_index: CHAPTER_INDEX
+                    })
+                });
+
+                if (!resp.ok) {
+                    bubble.textContent = 'Error: ' + resp.status + ' ' + resp.statusText;
+                    streaming = false;
+                    document.getElementById('chatSend').disabled = false;
+                    return;
+                }
+
+                const reader = resp.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let statusEl = null;
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();
+                    for (const line of lines) {
+                        if (!line.startsWith('data: ')) continue;
+                        const payload = line.slice(6);
+                        if (payload === '[DONE]') break;
+                        try {
+                            const d = JSON.parse(payload);
+                            if (d.error) {
+                                bubble.textContent = 'Error: ' + d.error;
+                                break;
+                            }
+                            if (d.status === 'thinking') {
+                                if (!statusEl) {
+                                    statusEl = addMessageBubble('status-msg', 'Thinking...');
+                                }
+                            } else if (d.status === 'responding' && statusEl) {
+                                statusEl.remove();
+                                statusEl = null;
+                            }
+                            if (d.token) {
+                                assistantText += d.token;
+                                bubble.innerHTML = marked.parse(assistantText);
+                                document.getElementById('chatMessages').scrollTop =
+                                    document.getElementById('chatMessages').scrollHeight;
+                            }
+                        } catch {}
+                    }
+                }
+
+                if (statusEl) statusEl.remove();
+                if (assistantText) {
+                    chatMessages.push({ role: 'assistant', content: assistantText });
+                }
+            } catch (e) {
+                bubble.textContent = 'Error: ' + e.message;
+            } finally {
+                streaming = false;
+                document.getElementById('chatSend').disabled = false;
+            }
+        }
+
+        loadModels();
+
+        // TOC navigation
+        const spineMap = {
+            {% for ch in book.spine %}
+            "{{ ch.href }}": {{ ch.order }},
+            {% endfor %}
+        };
+
+        function findAndGo(filename) {
+            const cleanFile = filename.split('#')[0];
+            const idx = spineMap[cleanFile];
+            if (idx !== undefined) {
+                window.location.href = "/read/{{ book_id }}/" + idx;
+            } else {
+                console.log("Could not find index for", filename);
+            }
+        }
+    </script>
+</body>
+</html>

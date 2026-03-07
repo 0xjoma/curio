@@ -1,0 +1,44 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+Curio is a self-hosted EPUB reader web app. It parses EPUB files into structured data and serves them via a FastAPI web interface for chapter-by-chapter reading, designed for easy copy-paste into LLMs.
+
+## Environment Notes
+
+- Always use `uv run python` instead of `python` or `python3` for any Python commands (e.g., `uv run python -c "..."`).
+- Use `uv run` to execute Python scripts, which handles the virtualenv automatically.
+
+## Commands
+
+```bash
+# Install dependencies (uses uv, Python 3.10+)
+uv sync
+
+# Parse an EPUB file into structured data
+uv run curio.py <file.epub>
+
+# Start the web server at http://127.0.0.1:8123
+uv run server.py
+```
+
+## Architecture
+
+Two-file architecture with no tests:
+
+- **`curio.py`** — CLI tool and core library. Parses EPUB files using `ebooklib`, cleans HTML with BeautifulSoup, extracts images, and serializes the result as a pickle (`book.pkl`) into a `<name>_data/` directory. Defines all data models: `Book`, `BookMetadata`, `ChapterContent`, `TOCEntry`.
+- **`server.py`** — FastAPI web server. Scans the current directory for `*_data/` folders containing `book.pkl` files, serves a library view and a chapter reader. Imports data models from `curio`. Uses Jinja2 templates from `ui/`.
+- **`ui/`** — `library.html` (book listing) and `reader.html` (chapter reading view).
+
+### Data Flow
+
+1. `curio.py <book.epub>` → creates `<book>_data/` with `book.pkl` (pickled `Book` dataclass) and `images/`
+2. `server.py` scans for `*_data/` dirs → loads pickles with LRU cache → serves via FastAPI on port 8123
+
+### Key Details
+
+- Book data is cached in memory with `@lru_cache(maxsize=10)`
+- Images are served through a dedicated route that resolves relative `src="images/..."` paths from chapter HTML
+- The `.gitignore` excludes `*_data/` directories and `*.epub` files — book data is local-only
