@@ -42,3 +42,10 @@ Two-file architecture with no tests:
 - Book data is cached in memory with `@lru_cache(maxsize=10)`
 - Images are served through a dedicated route that resolves relative `src="images/..."` paths from chapter HTML
 - The `.gitignore` excludes `*_data/` directories and `*.epub` files — book data is local-only
+
+## Git / Versioning
+
+- Main branch: `main`
+- Remote: `https://github.com/0xjoma/curio.git`
+- Versioning: SemVer. Current version tracked in `pyproject.toml`.
+- Changelog: `CHANGELOG.md` follows Keep a Changelog format.
