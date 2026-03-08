@@ -42,6 +42,7 @@
             transition: background 0.2s, transform 0.2s;
         }
         .chat-toggle:hover { background: #6d28d9; transform: scale(1.05); }
+        .chat-open ~ .chat-toggle { display: none; }
 
         #chatPanel {
             position: fixed; top: 0; right: 0; width: 400px; height: 100vh;
@@ -145,7 +146,7 @@
             {% for item in items %}
                 <li class="toc-item">
                     {% set is_active = current_chapter.href == item.file_href %}
-                    <a href="#" onclick="findAndGo('{{ item.file_href }}')"
+                    <a href="#" onclick="findAndGo(event, '{{ item.file_href }}')"
                        class="toc-link {% if is_active %}active{% endif %}">
                         {{ item.title }}
                     </a>
@@ -364,15 +365,32 @@
             {% endfor %}
         };
 
-        function findAndGo(filename) {
+        const baseMap = {};
+        for (const [k, v] of Object.entries(spineMap)) {
+            baseMap[k.split('/').pop()] = v;
+        }
+
+        function resolveSpineIndex(filename) {
             const cleanFile = filename.split('#')[0];
-            const idx = spineMap[cleanFile];
+            return spineMap[cleanFile] ?? baseMap[cleanFile.split('/').pop()];
+        }
+
+        function findAndGo(e, filename) {
+            e.preventDefault();
+            const idx = resolveSpineIndex(filename);
             if (idx !== undefined) {
                 window.location.href = "/read/{{ book_id }}/" + idx;
-            } else {
-                console.log("Could not find index for", filename);
             }
         }
+
+        document.querySelectorAll('.book-content a[href]').forEach(a => {
+            const href = a.getAttribute('href');
+            if (!href || href.includes('://') || href.startsWith('#') || href.startsWith('/')) return;
+            const idx = resolveSpineIndex(href);
+            if (idx !== undefined) {
+                a.setAttribute('href', '/read/{{ book_id }}/' + idx);
+            }
+        });
     </script>
 </body>
 </html>
