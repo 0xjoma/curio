@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-03-07
+
+### Added
+- Background EPUB watcher in `server.py`: on startup the server scans the project root for `.epub` files and auto-parses any that do not yet have a `*_data/` directory, eliminating the need to run `curio.py` manually before books appear in the library
+- `_epub_watcher_loop` async task polls for new `.epub` files every 15 seconds (configurable via `CURIO_SCAN_INTERVAL` environment variable)
+- `_scan_and_parse_new_epubs` helper tracks permanently-failed EPUBs in `_failed_epubs` to avoid repeated parse attempts
+- FastAPI `lifespan` context manager replaces the previous bare `FastAPI()` instantiation, managing watcher task startup and graceful cancellation on shutdown
+
 ## [0.2.1] - 2026-03-07
 
 ### Fixed
@@ -53,7 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Integrated Ollama chat panel in reader view
 - `uv`-based project setup targeting Python 3.10+
 
-[Unreleased]: https://github.com/0xjoma/curio/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/0xjoma/curio/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/0xjoma/curio/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/0xjoma/curio/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/0xjoma/curio/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/0xjoma/curio/compare/v0.1.1...v0.1.2

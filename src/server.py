@@ -1,8 +1,10 @@
 import asyncio
 import json
+import logging
 import os
 import pickle
 import urllib.request
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from typing import Optional
 
@@ -12,11 +14,61 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from curio import Book, BookMetadata, ChapterContent, TOCEntry
+from curio import Book, BookMetadata, ChapterContent, TOCEntry, process_epub, save_to_pickle
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-app = FastAPI()
+logger = logging.getLogger("curio.watcher")
+SCAN_INTERVAL_SECONDS = int(os.environ.get("CURIO_SCAN_INTERVAL", "15"))
+_failed_epubs: set[str] = set()
+
+
+def _scan_and_parse_new_epubs() -> list[str]:
+    newly_parsed = []
+    for filename in os.listdir(BASE_DIR):
+        if not filename.lower().endswith(".epub"):
+            continue
+        name = os.path.splitext(filename)[0]
+        data_dir = os.path.join(BASE_DIR, f"{name}_data")
+        pkl_path = os.path.join(data_dir, "book.pkl")
+        if os.path.exists(pkl_path) or filename in _failed_epubs:
+            continue
+        epub_path = os.path.join(BASE_DIR, filename)
+        try:
+            logger.info("Detected new EPUB: %s — parsing...", filename)
+            book = process_epub(epub_path, data_dir)
+            save_to_pickle(book, data_dir)
+            newly_parsed.append(f"{name}_data")
+            logger.info("Successfully parsed: %s", filename)
+        except Exception:
+            _failed_epubs.add(filename)
+            logger.exception("Failed to parse EPUB: %s (skipping permanently)", filename)
+    return newly_parsed
+
+
+async def _epub_watcher_loop():
+    while True:
+        await asyncio.sleep(SCAN_INTERVAL_SECONDS)
+        newly_parsed = await asyncio.to_thread(_scan_and_parse_new_epubs)
+        if newly_parsed:
+            logger.info("Added %d new book(s) to library: %s", len(newly_parsed), ", ".join(newly_parsed))
+
+
+@asynccontextmanager
+async def lifespan(app):
+    newly_parsed = await asyncio.to_thread(_scan_and_parse_new_epubs)
+    if newly_parsed:
+        logger.info("Startup scan parsed %d book(s): %s", len(newly_parsed), ", ".join(newly_parsed))
+    watcher_task = asyncio.create_task(_epub_watcher_loop())
+    yield
+    watcher_task.cancel()
+    try:
+        await watcher_task
+    except asyncio.CancelledError:
+        pass
+
+
+app = FastAPI(lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 OLLAMA_BASE = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "ui"))
