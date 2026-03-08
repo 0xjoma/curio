@@ -135,6 +135,17 @@ def parse_toc_recursive(toc_list, depth=0) -> List[TOCEntry]:
     return result
 
 
+def _normalize_toc_hrefs(entries, spine_lookup):
+    for entry in entries:
+        basename = os.path.basename(entry.file_href)
+        if basename in spine_lookup:
+            canonical = spine_lookup[basename]
+            entry.file_href = canonical
+            entry.href = canonical + ('#' + entry.anchor if entry.anchor else '')
+        if entry.children:
+            _normalize_toc_hrefs(entry.children, spine_lookup)
+
+
 def get_fallback_toc(book_obj) -> List[TOCEntry]:
     toc = []
     for item in book_obj.get_items():
@@ -245,6 +256,12 @@ def process_epub(epub_path: str, output_dir: str) -> Book:
                 order=i
             )
             spine_chapters.append(chapter)
+
+    spine_href_by_basename = {}
+    for ch in spine_chapters:
+        spine_href_by_basename[os.path.basename(ch.href)] = ch.href
+
+    _normalize_toc_hrefs(toc_structure, spine_href_by_basename)
 
     final_book = Book(
         metadata=metadata,

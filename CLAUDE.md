@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Response Philosophy
+
+Before you respond, think of what I actually need, not just what I asked. Then give me the best possible answer and tell me what follow up questions I should ask to go deeper.
+
 ## Project Overview
 
 Curio is a self-hosted EPUB reader web app. It parses EPUB files into structured data and serves them via a FastAPI web interface for chapter-by-chapter reading, designed for easy copy-paste into LLMs.

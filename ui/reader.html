@@ -15,9 +15,10 @@
         ul.toc-list { list-style: none; padding-left: 0; margin: 0; }
         ul.toc-list ul { padding-left: 20px; }
         li.toc-item { margin-bottom: 8px; }
-        a.toc-link { text-decoration: none; color: #495057; font-size: 0.95em; display: block; padding: 4px 0; line-height: 1.4; }
-        a.toc-link:hover { color: #000; text-decoration: underline; }
-        a.toc-link.active { color: #d63384; font-weight: bold; }
+        .sidebar-link { text-decoration: none; color: #495057; padding: 4px 0; line-height: 1.4; }
+        .sidebar-link:hover { color: #000; text-decoration: underline; }
+        .sidebar-link.active { color: #d63384; font-weight: bold; }
+        a.toc-link { font-size: 0.95em; display: block; }
 
         #main { flex: 1; overflow-y: auto; position: relative; scroll-behavior: smooth; min-width: 0; transition: margin-right 0.3s ease; }
         #main.chat-open { margin-right: 400px; }
@@ -27,21 +28,85 @@
         .book-content h1, .book-content h2, .book-content h3 { font-family: -apple-system, sans-serif; margin-top: 1.5em; color: #333; }
         .book-content p { margin-bottom: 1.5em; text-align: justify; }
 
-        .chapter-nav { display: flex; justify-content: space-between; margin-top: 60px; padding-top: 20px; border-top: 1px solid #eee; font-family: -apple-system, sans-serif; }
         .nav-btn { text-decoration: none; color: #3498db; font-weight: bold; padding: 10px 20px; border: 1px solid #3498db; border-radius: 4px; transition: all 0.2s; }
         .nav-btn:hover { background: #3498db; color: white; }
         .nav-btn.disabled { opacity: 0.5; pointer-events: none; border-color: #ccc; color: #ccc; }
 
+        .bookmark-btn {
+            background: none; border: none; cursor: pointer; padding: 4px;
+            display: inline-flex; align-items: center; vertical-align: middle;
+            margin-left: 8px;
+        }
+        .bookmark-btn svg { width: 20px; height: 20px; color: #999; transition: color 0.2s; }
+        .bookmark-btn:hover svg { color: #e67e22; }
+        .bookmark-btn.bookmarked svg { color: #e67e22; fill: #e67e22; }
+
+        .bookmarks-section {
+            margin-top: 20px; padding-top: 15px; border-top: 1px solid #dee2e6;
+        }
+        .bookmarks-header {
+            font-family: -apple-system, sans-serif; font-weight: bold;
+            color: #495057; font-size: 0.9em; margin-bottom: 10px;
+        }
+        .bookmarks-empty {
+            color: #adb5bd; font-size: 0.85em; font-style: italic;
+            font-family: -apple-system, sans-serif;
+        }
+        .bookmark-item {
+            display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
+        }
+        .bookmark-link {
+            flex: 1; font-size: 0.9em;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .bookmark-remove {
+            background: none; border: none; cursor: pointer; color: #adb5bd;
+            font-size: 1.1em; padding: 0 4px; line-height: 1; flex-shrink: 0;
+        }
+        .bookmark-remove:hover { color: #e74c3c; }
+
+        .bottom-nav {
+            position: sticky; bottom: 0; z-index: 10;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 8px 20px;
+            background: rgba(255,255,255,0.95); backdrop-filter: blur(8px);
+            border-top: 1px solid #e9ecef;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            font-size: 0.85em;
+        }
+        .bottom-nav .nav-btn {
+            font-size: 0.85em; padding: 6px 14px;
+        }
+        .bottom-nav-center {
+            color: #6c757d; display: flex; align-items: center; gap: 6px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            min-width: 0;
+        }
+        .bottom-nav-center .chapter-title {
+            font-weight: 600; color: #495057;
+            overflow: hidden; text-overflow: ellipsis;
+            max-width: 300px;
+        }
+        .bottom-nav-center .section-info { color: #adb5bd; }
+
+        @media (max-width: 768px) {
+            .bottom-nav { padding: 6px 12px; }
+            .bottom-nav .nav-btn { padding: 4px 10px; font-size: 0.8em; }
+            .bottom-nav-center .chapter-title { max-width: 120px; }
+        }
+
         .chat-toggle {
-            position: fixed; bottom: 24px; right: 24px; z-index: 50;
+            position: fixed; bottom: 80px; right: 24px; z-index: 50;
             width: 48px; height: 48px; border-radius: 50%;
             background: #7c3aed; color: #fff; border: none;
-            cursor: pointer; font-size: 20px;
+            cursor: grab; font-size: 20px;
             display: flex; align-items: center; justify-content: center;
             box-shadow: 0 2px 8px rgba(0,0,0,0.2);
             transition: background 0.2s, transform 0.2s;
+            touch-action: none; user-select: none;
         }
         .chat-toggle:hover { background: #6d28d9; transform: scale(1.05); }
+        .chat-toggle.dragging { cursor: grabbing; transition: none; }
         .chat-open ~ .chat-toggle { display: none; }
 
         #chatPanel {
@@ -146,8 +211,9 @@
             {% for item in items %}
                 <li class="toc-item">
                     {% set is_active = current_chapter.href == item.file_href %}
-                    <a href="#" onclick="findAndGo(event, '{{ item.file_href }}')"
-                       class="toc-link {% if is_active %}active{% endif %}">
+                    <a href="#" onclick="findAndGo(event, '{{ item.href }}')"
+                       class="sidebar-link toc-link {% if is_active %}active{% endif %}"
+                       {% if item.anchor %}data-anchor="{{ item.anchor }}"{% endif %}>
                         {{ item.title }}
                     </a>
                     {% if item.children %}
@@ -159,6 +225,11 @@
         {% endmacro %}
 
         {{ render_toc(book.toc) }}
+
+        <div class="bookmarks-section" id="bookmarksSection">
+            <div class="bookmarks-header" id="bookmarksHeader">Bookmarks</div>
+            <div id="bookmarksList"></div>
+        </div>
     </div>
 
     <div id="main">
@@ -166,28 +237,33 @@
             <div class="book-content">
                 {{ current_chapter.content | safe }}
             </div>
+        </div>
+        <div class="bottom-nav">
+            {% if prev_idx is not none %}
+                <a href="/read/{{ book_id }}/{{ prev_idx }}" class="nav-btn">&larr; Previous</a>
+            {% else %}
+                <span class="nav-btn disabled">&larr; Previous</span>
+            {% endif %}
 
-            <div class="chapter-nav">
-                {% if prev_idx is not none %}
-                    <a href="/read/{{ book_id }}/{{ prev_idx }}" class="nav-btn">&larr; Previous</a>
-                {% else %}
-                    <span class="nav-btn disabled">&larr; Previous</span>
-                {% endif %}
+            <span class="bottom-nav-center">
+                <span class="chapter-title" title="{{ current_chapter.title }}">{{ current_chapter.title }}</span>
+                <span class="section-info">&middot; {{ chapter_index + 1 }}/{{ book.spine|length }}</span>
+                <button class="bookmark-btn" id="bookmarkToggle" onclick="toggleBookmark()" title="Bookmark this chapter">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+                    </svg>
+                </button>
+            </span>
 
-                <span style="color: #999; padding: 10px;">
-                    Section {{ chapter_index + 1 }} of {{ book.spine|length }}
-                </span>
-
-                {% if next_idx is not none %}
-                    <a href="/read/{{ book_id }}/{{ next_idx }}" class="nav-btn">Next &rarr;</a>
-                {% else %}
-                    <span class="nav-btn disabled">Next &rarr;</span>
-                {% endif %}
-            </div>
+            {% if next_idx is not none %}
+                <a href="/read/{{ book_id }}/{{ next_idx }}" class="nav-btn">Next &rarr;</a>
+            {% else %}
+                <span class="nav-btn disabled">Next &rarr;</span>
+            {% endif %}
         </div>
     </div>
 
-    <button class="chat-toggle" id="chatToggle" onclick="toggleChat()" title="Open chat">
+    <button class="chat-toggle" id="chatToggle" title="Open chat">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
         </svg>
@@ -208,8 +284,71 @@
     <script>
         const BOOK_ID = "{{ book_id }}";
         const CHAPTER_INDEX = {{ chapter_index }};
+        const CHAPTER_TITLE = {{ current_chapter.title | tojson }};
         let chatMessages = [];
         let streaming = false;
+
+        const CHAPTER_KEY = String(CHAPTER_INDEX);
+
+        function getBookmarks() {
+            try { return JSON.parse(localStorage.getItem('curio_bookmarks') || '{}'); }
+            catch { return {}; }
+        }
+
+        function saveBookmarks(all) {
+            localStorage.setItem('curio_bookmarks', JSON.stringify(all));
+            updateBookmarkUI(all);
+        }
+
+        function deleteBookmarkEntry(all, idx) {
+            if (!all[BOOK_ID]) return;
+            delete all[BOOK_ID][String(idx)];
+            if (Object.keys(all[BOOK_ID]).length === 0) delete all[BOOK_ID];
+        }
+
+        function toggleBookmark() {
+            const all = getBookmarks();
+            if (all[BOOK_ID]?.[CHAPTER_KEY]) {
+                deleteBookmarkEntry(all, CHAPTER_INDEX);
+            } else {
+                if (!all[BOOK_ID]) all[BOOK_ID] = {};
+                all[BOOK_ID][CHAPTER_KEY] = { title: CHAPTER_TITLE, addedAt: new Date().toISOString() };
+            }
+            saveBookmarks(all);
+        }
+
+        function removeBookmark(idx) {
+            const all = getBookmarks();
+            deleteBookmarkEntry(all, idx);
+            saveBookmarks(all);
+        }
+
+        function updateBookmarkUI(all) {
+            const bookmarks = (all || getBookmarks())[BOOK_ID] || {};
+            const isBookmarked = CHAPTER_KEY in bookmarks;
+            const btn = document.getElementById('bookmarkToggle');
+            btn.classList.toggle('bookmarked', isBookmarked);
+            btn.title = isBookmarked ? 'Remove bookmark' : 'Bookmark this chapter';
+
+            const list = document.getElementById('bookmarksList');
+            const header = document.getElementById('bookmarksHeader');
+            const entries = Object.entries(bookmarks).sort((a, b) => Number(a[0]) - Number(b[0]));
+
+            if (entries.length === 0) {
+                header.textContent = 'Bookmarks';
+                list.innerHTML = '<div class="bookmarks-empty">No bookmarks yet</div>';
+                return;
+            }
+
+            header.textContent = `Bookmarks (${entries.length})`;
+            list.innerHTML = entries.map(([idx, bm]) => {
+                const isActive = Number(idx) === CHAPTER_INDEX ? ' active' : '';
+                const title = (bm.title || `Section ${Number(idx) + 1}`).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                return `<div class="bookmark-item"><a href="/read/${BOOK_ID}/${idx}" class="sidebar-link bookmark-link${isActive}">${title}</a><button class="bookmark-remove" onclick="removeBookmark(${idx})" title="Remove bookmark">&times;</button></div>`;
+            }).join('');
+        }
+
+        updateBookmarkUI();
 
         async function loadModels() {
             const sel = document.getElementById('modelSelect');
@@ -370,27 +509,150 @@
             baseMap[k.split('/').pop()] = v;
         }
 
+        function splitHref(href) {
+            const i = href.indexOf('#');
+            return i < 0 ? [href, ''] : [href.slice(0, i), href.slice(i + 1)];
+        }
+
+        function chapterUrl(idx, anchor) {
+            const url = '/read/{{ book_id }}/' + idx;
+            return anchor ? url + '#' + anchor : url;
+        }
+
         function resolveSpineIndex(filename) {
-            const cleanFile = filename.split('#')[0];
+            const cleanFile = splitHref(filename)[0];
             return spineMap[cleanFile] ?? baseMap[cleanFile.split('/').pop()];
+        }
+
+        function scrollToAnchor(anchor) {
+            if (!anchor) return;
+            const el = document.getElementById(anchor)
+                     || document.querySelector('[name="' + CSS.escape(anchor) + '"]');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
         function findAndGo(e, filename) {
             e.preventDefault();
+            const [, anchor] = splitHref(filename);
             const idx = resolveSpineIndex(filename);
-            if (idx !== undefined) {
-                window.location.href = "/read/{{ book_id }}/" + idx;
+            if (idx === undefined) return;
+
+            if (idx === CHAPTER_INDEX && anchor) {
+                scrollToAnchor(anchor);
+            } else {
+                window.location.href = chapterUrl(idx, anchor);
             }
         }
 
+        document.querySelector('.book-content').addEventListener('click', function(e) {
+            const a = e.target.closest('a[href^="#"]');
+            if (!a) return;
+            e.preventDefault();
+            scrollToAnchor(a.getAttribute('href').substring(1));
+        });
+
         document.querySelectorAll('.book-content a[href]').forEach(a => {
             const href = a.getAttribute('href');
-            if (!href || href.includes('://') || href.startsWith('#') || href.startsWith('/')) return;
+            if (!href || href.startsWith('#') || href.includes('://') || href.startsWith('/')) return;
+            const [, anchor] = splitHref(href);
             const idx = resolveSpineIndex(href);
             if (idx !== undefined) {
-                a.setAttribute('href', '/read/{{ book_id }}/' + idx);
+                a.setAttribute('href', chapterUrl(idx, anchor));
             }
         });
+
+        (function() {
+            const hash = window.location.hash ? window.location.hash.substring(1) : '';
+
+            if (hash) {
+                requestAnimationFrame(() => scrollToAnchor(hash));
+            }
+
+            const activeLinks = document.querySelectorAll('a.toc-link.active');
+            if (activeLinks.length <= 1) return;
+            if (hash) {
+                activeLinks.forEach(link => link.classList.remove('active'));
+                let match = null;
+                activeLinks.forEach(link => {
+                    if (link.dataset.anchor === hash) match = link;
+                });
+                (match || activeLinks[0]).classList.add('active');
+            } else {
+                activeLinks.forEach((link, i) => { if (i > 0) link.classList.remove('active'); });
+            }
+        })();
+
+        (function() {
+            const btn = document.getElementById('chatToggle');
+            const STORAGE_KEY = 'curio_chat_btn_pos';
+            let dragging = false, prevX, prevY, offsetX, offsetY, totalMove;
+
+            function clamp(top, left) {
+                const maxTop = window.innerHeight - btn.offsetHeight;
+                const maxLeft = window.innerWidth - btn.offsetWidth;
+                return {
+                    top: Math.max(0, Math.min(top, maxTop)),
+                    left: Math.max(0, Math.min(left, maxLeft))
+                };
+            }
+
+            function applyPos(top, left) {
+                const pos = clamp(top, left);
+                btn.style.top = pos.top + 'px';
+                btn.style.left = pos.left + 'px';
+                btn.style.bottom = 'auto';
+                btn.style.right = 'auto';
+            }
+
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+                if (saved) applyPos(saved.top, saved.left);
+            } catch {}
+
+            btn.addEventListener('pointerdown', function(e) {
+                dragging = true;
+                totalMove = 0;
+                const rect = btn.getBoundingClientRect();
+                offsetX = e.clientX - rect.left;
+                offsetY = e.clientY - rect.top;
+                prevX = e.clientX;
+                prevY = e.clientY;
+                btn.classList.add('dragging');
+                btn.setPointerCapture(e.pointerId);
+                e.preventDefault();
+            });
+
+            btn.addEventListener('pointermove', function(e) {
+                if (!dragging) return;
+                totalMove += Math.abs(e.clientX - prevX) + Math.abs(e.clientY - prevY);
+                prevX = e.clientX;
+                prevY = e.clientY;
+                applyPos(e.clientY - offsetY, e.clientX - offsetX);
+            });
+
+            btn.addEventListener('pointerup', function(e) {
+                if (!dragging) return;
+                dragging = false;
+                btn.classList.remove('dragging');
+                if (totalMove < 5) {
+                    toggleChat();
+                } else {
+                    const rect = btn.getBoundingClientRect();
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify({ top: rect.top, left: rect.left }));
+                }
+            });
+
+            btn.addEventListener('pointercancel', function() {
+                dragging = false;
+                btn.classList.remove('dragging');
+            });
+
+            window.addEventListener('resize', function() {
+                if (btn.style.top && btn.style.top !== 'auto') {
+                    applyPos(parseInt(btn.style.top), parseInt(btn.style.left));
+                }
+            });
+        })();
     </script>
 </body>
 </html>
